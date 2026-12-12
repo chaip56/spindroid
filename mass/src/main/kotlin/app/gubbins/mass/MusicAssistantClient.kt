@@ -28,6 +28,9 @@ public class MusicAssistantClient(
         Types.newParameterizedType(List::class.java, MassPlayer::class.java),
     )
     private val playersAllAdapter = moshi.adapter(PlayersAllRequest::class.java)
+    private val liveSourcesAdapter = moshi.adapter<List<MassLiveSource>>(
+        Types.newParameterizedType(List::class.java, MassLiveSource::class.java),
+    )
     private val selectSourceAdapter = moshi.adapter(SelectSourceRequest::class.java)
     private val playerCommandAdapter = moshi.adapter(PlayerCommandRequest::class.java)
     private val volumeSetAdapter = moshi.adapter(VolumeSetRequest::class.java)
@@ -117,6 +120,38 @@ public class MusicAssistantClient(
             return PlayersResult.Failure("The server sent an answer the app could not read")
         } ?: return PlayersResult.Failure("The server sent no players")
         return PlayersResult.Success(players)
+    }
+
+    /**
+     * Lists the live sources that the server offers, such as the phone.
+     *
+     * The address of a source comes from the server, which builds it from
+     * the name of its own provider, so the app reads it here and never
+     * guesses it. A server without the command answers with a failure, and
+     * the caller then falls back to the address it knows.
+     *
+     * @param token the token of the signed in account
+     * @return the sources, or the reason the server gave
+     */
+    public fun liveSources(token: String): LiveSourcesResult {
+        val request = PlayersAllRequest(
+            messageId = UUID.randomUUID().toString(),
+            command = COMMAND_LIVE_SOURCES,
+        )
+        val body = playersAllAdapter.toJson(request).toByteArray(Charsets.UTF_8)
+        val answer = try {
+            post(body, token)
+        } catch (exception: ApiException) {
+            return LiveSourcesResult.Failure("The server did not answer: ${exception.reason}")
+        } catch (exception: IOException) {
+            return LiveSourcesResult.Failure("The server did not answer: ${exception.message}")
+        }
+        val sources = try {
+            liveSourcesAdapter.fromJson(answer)
+        } catch (exception: Exception) {
+            return LiveSourcesResult.Failure("The server sent an answer the app could not read")
+        } ?: return LiveSourcesResult.Failure("The server sent no sources")
+        return LiveSourcesResult.Success(sources)
     }
 
     /**
@@ -403,6 +438,9 @@ public class MusicAssistantClient(
         /** The name of the command that points a player at a source. */
         public const val COMMAND_SELECT_SOURCE: String = "players/cmd/select_source"
 
+        /** The command that lists the live sources. */
+        public const val COMMAND_LIVE_SOURCES: String = "music/live_sources"
+
         /** The prefix of the commands that drive the transport of a player. */
         public const val COMMAND_PLAYER_COMMAND: String = "players/cmd/"
 
@@ -486,6 +524,23 @@ public sealed interface PlayersResult {
      * @param reason the reason the server gave, in its own words
      */
     public data class Failure(val reason: String) : PlayersResult
+}
+
+/** The outcome of a request for the live sources. */
+public sealed interface LiveSourcesResult {
+    /**
+     * The server gave the list.
+     *
+     * @param sources every live source that the server offers
+     */
+    public data class Success(val sources: List<MassLiveSource>) : LiveSourcesResult
+
+    /**
+     * The server did not give the list.
+     *
+     * @param reason the reason the server gave, in its own words
+     */
+    public data class Failure(val reason: String) : LiveSourcesResult
 }
 
 /** The outcome of a request to point a player at a source. */

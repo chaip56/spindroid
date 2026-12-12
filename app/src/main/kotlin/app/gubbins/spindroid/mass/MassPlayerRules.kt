@@ -1,5 +1,6 @@
 package app.gubbins.spindroid.mass
 
+import app.gubbins.mass.MassLiveSource
 import app.gubbins.mass.MassPlayer
 
 /**
@@ -10,6 +11,27 @@ import app.gubbins.mass.MassPlayer
  * server, the way the session rules of the Source card do.
  */
 object MassPlayerRules {
+
+    /**
+     * The address that the server gives the phone as a live source.
+     *
+     * The server builds the address from the name of its own provider,
+     * and that name differs between versions, so the app reads it from
+     * the list of live sources. The phone is the source that the server
+     * names after the id of the phone, either as its owner or as the
+     * last part of its address.
+     *
+     * @param sources the live sources that the server offers
+     * @param clientId the id that the server knows the phone by
+     * @return the address of the phone, or nothing when the server does
+     *   not offer the phone as a source
+     */
+    fun phoneSource(sources: List<MassLiveSource>, clientId: String): String? =
+        sources.firstOrNull { source ->
+            source.ownerPlayerId == clientId ||
+                source.id == clientId ||
+                source.id.endsWith("/$clientId")
+        }?.id
 
     /**
      * The players a load skips, because they read unavailable.

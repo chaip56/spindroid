@@ -293,4 +293,34 @@ class MusicAssistantClientTest {
             (result as SelectSourceResult.Failure).reason,
         )
     }
+
+    @Test
+    fun `the live sources come with the address the server built`() {
+        answers[MusicAssistantClient.COMMAND_LIVE_SOURCES] = Answer(
+            200,
+            """[{"id":"sendspin://audio_source/abc","name":"Phone","owner_player_id":"abc","extra":1}]""",
+        )
+
+        val result = MusicAssistantClient(baseUrl).liveSources("a-token")
+
+        assertTrue(result is LiveSourcesResult.Success, "the list should work, it gave $result")
+        assertEquals(
+            listOf(MassLiveSource("sendspin://audio_source/abc", "Phone", "abc")),
+            (result as LiveSourcesResult.Success).sources,
+        )
+        assertEquals("Bearer a-token", receivedAuthorization)
+        assertTrue(
+            receivedBody.contains("\"command\":\"music/live_sources\""),
+            "the body was $receivedBody",
+        )
+    }
+
+    @Test
+    fun `a server without the live sources gives a failure`() {
+        answers[MusicAssistantClient.COMMAND_LIVE_SOURCES] = Answer(404, "Command not found")
+
+        val result = MusicAssistantClient(baseUrl).liveSources("a-token")
+
+        assertTrue(result is LiveSourcesResult.Failure, "the list should fail, it gave $result")
+    }
 }

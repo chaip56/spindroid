@@ -1,5 +1,6 @@
 package app.gubbins.spindroid.mass
 
+import app.gubbins.mass.MassLiveSource
 import app.gubbins.mass.MassPlayer
 import org.junit.jupiter.api.Test
 
@@ -82,4 +83,18 @@ class MassPlayerRulesTest {
     /** One player that the server could send, named by its id. */
     private fun player(playerId: String, type: String = MassPlayer.TYPE_PLAYER, available: Boolean = true) =
         MassPlayer(playerId = playerId, name = playerId, type = type, available = available)
+
+    @Test
+    fun `the phone is the live source that the server names after its id`() {
+        val sources = listOf(
+            MassLiveSource(id = "sendspin://audio_source/other"),
+            MassLiveSource(id = "sendspin://audio_source/phone-id", ownerPlayerId = "phone-id"),
+        )
+        check(MassPlayerRules.phoneSource(sources, "phone-id") == "sendspin://audio_source/phone-id") {
+            "The phone must take the address that the server gave, not one the app built."
+        }
+        check(MassPlayerRules.phoneSource(listOf(sources[0]), "phone-id") == null) {
+            "A server without the phone as a source must give nothing."
+        }
+    }
 }

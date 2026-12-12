@@ -17,7 +17,6 @@ import app.gubbins.sendspin.protocol.ClientPairConfirmPayload
 import app.gubbins.sendspin.protocol.ClientPairFinalizePayload
 import app.gubbins.sendspin.protocol.ClientPairInitPayload
 import app.gubbins.sendspin.protocol.ClientPairRetryPayload
-import app.gubbins.sendspin.protocol.ClientSourceSupport
 import app.gubbins.sendspin.protocol.ClientStatePayload
 import app.gubbins.sendspin.protocol.ClientStreamEndPayload
 import app.gubbins.sendspin.protocol.ClientStreamStartPayload
@@ -42,7 +41,6 @@ import app.gubbins.sendspin.protocol.ServerPairConfirmPayload
 import app.gubbins.sendspin.protocol.ServerPairInitPayload
 import app.gubbins.sendspin.protocol.ServerTimePayload
 import app.gubbins.sendspin.protocol.SourceCommand
-import app.gubbins.sendspin.protocol.SourceFeatures
 import app.gubbins.sendspin.protocol.SourceState
 import app.gubbins.sendspin.protocol.SourceStreamFormat
 import app.gubbins.sendspin.protocol.UnpairedAccess
@@ -491,9 +489,8 @@ public class SourceSession(
                 name = configuration.clientName,
                 deviceInfo = configuration.deviceInfo,
                 supportedRoles = listOf(SOURCE_ROLE),
-                sourceSupport = ClientSourceSupport(
-                    features = SourceFeatures(lineSense = false),
-                ),
+                // The `source@v1_support` object is gone from the spec, and a
+                // server that reads it flags the client as non-compliant.
                 supportedPairMethods = mapOf(
                     PAIRING_METHOD to PairMethodDescriptor(locations = listOf("device")),
                     DYNAMIC_PAIRING_METHOD to PairMethodDescriptor(

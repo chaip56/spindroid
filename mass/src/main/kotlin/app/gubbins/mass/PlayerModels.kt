@@ -95,6 +95,22 @@ public data class MassPlayer(
     }
 }
 
+/**
+ * A live source that the server offers, such as the phone.
+ *
+ * The server sends more, and the extra fields are ignored.
+ *
+ * @param id the address of the source, which a player is pointed at
+ * @param name the name of the source
+ * @param ownerPlayerId the player that the source belongs to, when it has one
+ */
+@JsonClass(generateAdapter = true)
+public data class MassLiveSource(
+    val id: String,
+    val name: String? = null,
+    @Json(name = "owner_player_id") val ownerPlayerId: String? = null,
+)
+
 /** The envelope of the command that lists the players. */
 @JsonClass(generateAdapter = true)
 internal data class PlayersAllRequest(

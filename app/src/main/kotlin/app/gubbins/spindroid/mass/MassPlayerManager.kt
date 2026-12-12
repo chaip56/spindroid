@@ -2,6 +2,7 @@ package app.gubbins.spindroid.mass
 
 import android.content.Context
 import android.util.Log
+import app.gubbins.mass.LiveSourcesResult
 import app.gubbins.mass.MassPlayer
 import app.gubbins.mass.MusicAssistantClient
 import app.gubbins.mass.PlayersResult
@@ -307,6 +308,19 @@ class MassPlayerManager(
     private var routedPlayerId: String? = null
 
     /**
+     * The server listed its live sources and the phone was not among them.
+     *
+     * The routing stops its retries then, because a play press only
+     * resumes the queue that the player held before.
+     */
+    @Volatile
+    private var phoneNotOffered = false
+
+    /** The address of the phone that the server gave in the last choice. */
+    @Volatile
+    private var resolvedSource: String = sourceUri
+
+    /**
      * Keeps the picked player pointed at the phone and playing.
      *
      * The router runs on the manager's own scope, until [stopRouting]:
@@ -320,6 +334,7 @@ class MassPlayerManager(
     fun startRouting(playerId: String) {
         router?.cancel()
         routedPlayerId = playerId
+        phoneNotOffered = false
         // The bars name the player that the server confirms, so a fresh
         // choice clears them until the confirmation lands.
         publish(mutableState.value.copy(livePlayerId = null))
@@ -345,10 +360,13 @@ class MassPlayerManager(
                 val playing = SessionStateHolder.state.value.streaming ||
                     SessionStateHolder.state.value.serverRequestedAudio
                 if (playing) played = true
-                if (played || attempts >= ROUTE_ATTEMPTS) continue
+                if (played || phoneNotOffered || attempts >= ROUTE_ATTEMPTS) continue
                 attempts += 1
                 withContext(Dispatchers.IO) {
-                    if (attempts % 2 == 0) {
+                    // A play press before the server took the phone as the
+                    // source only resumes the queue that the player held, so
+                    // the press waits for the server to confirm the choice.
+                    if (mutableState.value.livePlayerId != playerId) {
                         choose(playerId)
                     } else {
                         playPlayer(playerId)?.let { reason ->
@@ -398,8 +416,33 @@ class MassPlayerManager(
         scope.launch {
             publish(mutableState.value.copy(choosing = playerId, error = null))
             val client = MusicAssistantClient(serverUrl)
+            // The server builds the address of the phone, so the app asks
+            // for it. A server that cannot list its sources keeps the
+            // address the app knows. A server that lists sources without
+            // the phone cannot route it, so a retry only resumes the old
+            // queue of the player: the routing stops and says why.
+            val address = withContext(Dispatchers.IO) {
+                when (val sources = client.liveSources(token)) {
+                    is LiveSourcesResult.Failure -> {
+                        Log.i(TAG, "The live sources are unknown: ${sources.reason}")
+                        sourceUri
+                    }
+
+                    is LiveSourcesResult.Success -> {
+                        MassPlayerRules.phoneSource(sources.sources, clientId).also {
+                            Log.i(TAG, "The server offers ${sources.sources.size} live sources, the phone is $it")
+                        }
+                    }
+                }
+            }
+            if (address == null) {
+                phoneNotOffered = true
+                publish(mutableState.value.copy(choosing = null, error = REASON_NOT_OFFERED))
+                return@launch
+            }
+            resolvedSource = address
             val result = withContext(Dispatchers.IO) {
-                client.selectSource(token, playerId, sourceUri)
+                client.selectSource(token, playerId, address)
             }
             Log.i(TAG, "The source of $playerId went to the server with $result")
             if (result is SelectSourceResult.Success) {
@@ -550,7 +593,8 @@ class MassPlayerManager(
      */
     private fun errorOf(playerId: String, players: List<MassPlayer>): String? {
         val target = players.firstOrNull { it.playerId == playerId } ?: return null
-        val routed = target.activeSource == sourceUri || target.activeSource == clientId
+        val routed = target.activeSource == resolvedSource || target.activeSource == sourceUri ||
+            target.activeSource == clientId
         if (routed) return null
         return "The server did not point ${target.label} at the phone"
     }
@@ -565,6 +609,11 @@ class MassPlayerManager(
 
         /** The address of a live source of the phone. */
         const val SOURCE_SCHEME = "sendspin_source://audio_source/"
+
+        /** The reason the server cannot route the phone, though it is paired. */
+        const val REASON_NOT_OFFERED =
+            "Music Assistant does not offer the phone as a live source, " +
+                "so it cannot play it. Check the Sendspin source setting of the phone in Music Assistant."
 
         /** How often the app tries to start the picked player. */
         const val ROUTE_ATTEMPTS = 10
