@@ -79,6 +79,22 @@ class SessionAppsFollowTest {
     }
 
     @Test
+    fun `the pick never follows the remote control of Music Assistant`() {
+        // The Music Assistant app reads playing for as long as the server
+        // plays, but it makes no sound on the phone, so a follow to it
+        // would silence the stream at every pause of the picked app.
+        assertNull(
+            followTarget(
+                picked = "fm.libro.librofm",
+                apps = listOf(
+                    app("Libro", playing = false).copy(packageName = "fm.libro.librofm"),
+                    app("Music Assistant", playing = true).copy(packageName = "io.music_assistant.client"),
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `there is no follow before a pick`() {
         assertNull(followTarget(picked = null, apps = listOf(app("Spotify", playing = true))))
     }

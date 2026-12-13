@@ -120,9 +120,19 @@ object SessionApps {
         val pickedApp = apps.firstOrNull { it.packageName == picked } ?: return null
         if (pickedApp.playingNow) return null
         val playing = apps
-            .filter { it.playingNow && it.packageName != picked }
+            .filter { it.playingNow && it.packageName != picked && it.packageName !in REMOTE_CONTROLS }
         return playing.singleOrNull()?.packageName
     }
+
+    /**
+     * The apps whose session says playing while the phone makes no sound.
+     *
+     * The Music Assistant app only steers the server, so its session reads
+     * playing for as long as the server plays. A follow to it would move
+     * the capture onto an app that makes no sound, and the stream would
+     * fall silent at every pause of the picked app.
+     */
+    private val REMOTE_CONTROLS: Set<String> = setOf("io.music_assistant.client")
 
     private var context: Context? = null
 

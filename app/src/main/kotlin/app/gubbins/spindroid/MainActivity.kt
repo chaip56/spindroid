@@ -36,6 +36,7 @@ import app.gubbins.spindroid.ui.MainScreen
 import app.gubbins.spindroid.ui.SignInScreen
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,6 +61,12 @@ class MainActivity : ComponentActivity() {
 
         /** How often the app tries to start the picked player. */
         const val ROUTE_ATTEMPTS = 10
+
+        /**
+         * How long the picked app must stand paused before the pick follows
+         * another app. A change of track pauses an app for a moment.
+         */
+        const val FOLLOW_DELAY_MILLIS = 4_000L
 
         /** How far one press of a volume key moves the loudness. */
         const val VOLUME_STEP = 5
@@ -180,9 +187,17 @@ class MainActivity : ComponentActivity() {
             // swap reuses the running projection, so the move costs no
             // consent and no new pick tap.
             LaunchedEffect(Unit) {
-                SessionApps.apps.collect { apps ->
-                    val target = SessionApps.followTarget(SessionApps.picked.value, apps)
-                    if (target != null) pickSource(target)
+                // A change of track pauses the picked app for a moment, and
+                // a follow at that moment would move the capture off the app
+                // the user chose. The follow waits, and reads the apps again
+                // when the wait is over, so only a lasting pause moves it.
+                SessionApps.apps.collectLatest { _ ->
+                    delay(FOLLOW_DELAY_MILLIS)
+                    val target = SessionApps.followTarget(SessionApps.picked.value, SessionApps.apps.value)
+                    if (target != null) {
+                        Log.i(TAG, "The pick follows the focus from ${SessionApps.picked.value} to $target")
+                        pickSource(target)
+                    }
                 }
             }
 
