@@ -316,6 +316,10 @@ class MassPlayerManager(
     @Volatile
     private var phoneNotOffered = false
 
+    /** How many times in a row the server listed its sources without the phone. */
+    @Volatile
+    private var missedSource = 0
+
     /** The address of the phone that the server gave in the last choice. */
     @Volatile
     private var resolvedSource: String = sourceUri
@@ -335,6 +339,7 @@ class MassPlayerManager(
         router?.cancel()
         routedPlayerId = playerId
         phoneNotOffered = false
+        missedSource = 0
         // The bars name the player that the server confirms, so a fresh
         // choice clears them until the confirmation lands.
         publish(mutableState.value.copy(livePlayerId = null))
@@ -436,10 +441,19 @@ class MassPlayerManager(
                 }
             }
             if (address == null) {
-                phoneNotOffered = true
-                publish(mutableState.value.copy(choosing = null, error = REASON_NOT_OFFERED))
+                // The server takes a moment to list the phone after the
+                // stream starts, so one miss proves nothing. The router asks
+                // again, and only a run of misses ends the routing and says why.
+                missedSource += 1
+                if (missedSource >= MISSES_BEFORE_GIVING_UP) {
+                    phoneNotOffered = true
+                    publish(mutableState.value.copy(choosing = null, error = REASON_NOT_OFFERED))
+                } else {
+                    publish(mutableState.value.copy(choosing = null))
+                }
                 return@launch
             }
+            missedSource = 0
             resolvedSource = address
             val result = withContext(Dispatchers.IO) {
                 client.selectSource(token, playerId, address)
@@ -614,6 +628,9 @@ class MassPlayerManager(
         const val REASON_NOT_OFFERED =
             "Music Assistant does not offer the phone as a live source, " +
                 "so it cannot play it. Check the Sendspin source setting of the phone in Music Assistant."
+
+        /** How many misses in a row show that the server will not offer the phone. */
+        const val MISSES_BEFORE_GIVING_UP = 4
 
         /** How often the app tries to start the picked player. */
         const val ROUTE_ATTEMPTS = 10
